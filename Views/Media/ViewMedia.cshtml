@@ -82,6 +82,26 @@
     </div>
 }
 
+@if (kind == MediaManager.Models.MediaKind.Image)
+{
+    <div class="caption-actions" style="text-align:center; margin-top:8px;">
+        <button id="captionToggleBtn" title="Put meme-style text on this picture and save it as a new file">&#128172; Caption...</button>
+    </div>
+    <div id="captionPanel" style="display:none; max-width:600px; margin:10px auto; padding:12px; border:1px solid #ccc; border-radius:6px;">
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <input id="captionPrompt" class="form-control" style="max-width:none; flex:1;" maxlength="1000"
+                   placeholder="Ask the AI for a caption, e.g. &quot;something cheeky about the outfit&quot;" />
+            <button id="captionSuggestBtn" title="Ask the caption AI (Site.config: CaptionAiUrl / CaptionAiModel). Enter key too.">&#10024; Suggest</button>
+        </div>
+        <input id="captionTop" class="form-control" style="max-width:none; margin-bottom:6px;" maxlength="300" placeholder="Top text" />
+        <input id="captionBottom" class="form-control" style="max-width:none; margin-bottom:8px;" maxlength="300" placeholder="Bottom text" />
+        <canvas id="captionPreview" style="max-width:100%; display:block; margin:0 auto 8px;"></canvas>
+        <div style="text-align:center;">
+            <button id="captionSaveBtn" title="Save a new picture with this caption next to this one. This file isn't changed.">Save captioned copy</button>
+        </div>
+    </div>
+}
+
 <div class="media-actions" style="text-align:center; margin-top:12px;">
     <button id="favBtn" class="favBtn@(isFavorite ? " is-favorite" : "")" data-favorite="@(isFavorite ? "true" : "false")">
         @Html.Raw(isFavorite ? "&#9733; Favorite" : "&#9734; Favorite")
@@ -367,6 +387,75 @@
                     else el.addEventListener('load', () => showDimensions(el.naturalWidth, el.naturalHeight));
                 }
             }
+
+            // Caption: a preview drawn here the way the server will draw it (Models/CaptionedCopy.cs), the AI's
+            // Suggest, and Save, which writes "name (captioned).jpg" next to this picture and opens it.
+            function drawCaptionPreview() {
+                const canvas = document.getElementById('captionPreview');
+                const img = document.getElementById('mediaElement');
+                if (!canvas || !img || img.tagName !== 'IMG' || !img.naturalWidth) return;
+                const scale = Math.min(1, 560 / img.naturalWidth);
+                const w = canvas.width = Math.round(img.naturalWidth * scale);
+                const h = canvas.height = Math.round(img.naturalHeight * scale);
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+
+                const margin = Math.max(4, w * 0.03), boxW = w - 2 * margin, maxBoxH = h * 0.28;
+                function wrap(text, size) {
+                    ctx.font = 'bold ' + size + 'px Impact, "Arial Black", Arial, sans-serif';
+                    const lines = []; let line = '';
+                    text.split(' ').forEach(word => {
+                        const tryLine = line ? line + ' ' + word : word;
+                        if (line && ctx.measureText(tryLine).width > boxW) { lines.push(line); line = word; } else line = tryLine;
+                    });
+                    if (line) lines.push(line);
+                    return lines;
+                }
+                function draw(raw, atTop) {
+                    const text = raw.trim().replace(/\s+/g, ' ').toUpperCase();
+                    if (!text) return;
+                    let size = Math.max(12, Math.min(h / 8, w / 6)), lines;
+                    while (true) {
+                        lines = wrap(text, size);
+                        const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+                        if ((lines.length * size * 1.15 <= maxBoxH && widest <= boxW) || size <= 10) break;
+                        size *= 0.9;
+                    }
+                    const lineH = size * 1.15;
+                    let y = atTop ? margin : h - margin - lines.length * lineH;
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+                    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, size / 8);
+                    ctx.strokeStyle = 'black'; ctx.fillStyle = 'white';
+                    lines.forEach(l => { ctx.strokeText(l, w / 2, y); ctx.fillText(l, w / 2, y); y += lineH; });
+                }
+                draw($('#captionTop').val(), true);
+                draw($('#captionBottom').val(), false);
+            }
+
+            $('#captionToggleBtn').on('click', () => { $('#captionPanel').toggle(); drawCaptionPreview(); });
+            $('#captionTop, #captionBottom').on('input', drawCaptionPreview);
+            document.addEventListener('mediatools:playerready', drawCaptionPreview);
+
+            $('#captionSuggestBtn').on('click', function () {
+                const $btn = $(this);
+                T.busy($btn, 'Thinking...');
+                T.post(window.MEDIA_URLS.suggestCaption, { folder, fileName: file, prompt: $('#captionPrompt').val() }).then(
+                    res => { T.idle($btn); $('#captionTop').val(res.top || ''); $('#captionBottom').val(res.bottom || ''); drawCaptionPreview(); },
+                    () => T.idle($btn));
+            });
+            $('#captionPrompt').on('keydown', e => { if (e.key === 'Enter') $('#captionSuggestBtn').click(); });
+
+            $('#captionSaveBtn').on('click', function () {
+                const top = $('#captionTop').val(), bottom = $('#captionBottom').val();
+                if (!top.trim() && !bottom.trim()) { T.showToast('Type a caption first.'); return; }
+                const $btn = $(this);
+                T.busy($btn, 'Saving...');
+                T.post(window.MEDIA_URLS.saveCaptioned, { folder, fileName: file, top, bottom }).then(
+                    res => T.links(folder, res.newName).then(
+                        l => T.goWithMessage(l.view, 'Saved the captioned copy as "' + res.newName + '".'),
+                        () => T.idle($btn)),
+                    () => T.idle($btn));
+            });
 
             readDetails();
             document.addEventListener('mediatools:playerready', readDetails); // an AVI's playable copy took its place

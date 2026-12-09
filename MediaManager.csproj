@@ -166,6 +166,8 @@
     <Compile Include="Models\ChunkedUpload.cs" />
     <Compile Include="Models\PlayableCopy.cs" />
     <Compile Include="Models\RotatedCopy.cs" />
+    <Compile Include="Models\CaptionedCopy.cs" />
+    <Compile Include="Models\CaptionWriter.cs" />
     <Compile Include="Models\VideoSnapshot.cs" />
     <Compile Include="Models\Tags.cs" />
     <Compile Include="Models\VideoIndex.cs" />

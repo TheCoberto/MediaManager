@@ -34,6 +34,13 @@
        history, bookmarks, shared links); readable links still work. Off when omitted. -->
   <!-- <add key="Feature:HideNames" value="true" /> -->
 
+  <!-- Caption "Suggest" on the View page: any OpenAI-compatible chat endpoint. Defaults to Ollama on this
+       machine (install Ollama, then: ollama pull gemma3:12b). A vision model also sees the picture. -->
+  <!-- <add key="CaptionAiUrl" value="http://localhost:11434/v1" /> -->
+  <!-- <add key="CaptionAiModel" value="gemma3:12b" /> -->
+  <!-- <add key="CaptionAiKey" value="" /> -->            <!-- only hosted services need one -->
+  <!-- <add key="CaptionAiSendImage" value="true" /> -->  <!-- false for a text-only model -->
+
   <!-- Pages that are ON when omitted -->
   <!-- Feature:Images = the Guest Uploads page -->
   <!-- <add key="Feature:Images" value="false" /> -->

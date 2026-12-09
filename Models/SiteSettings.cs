@@ -69,6 +69,13 @@ namespace MediaManager.Models
             return bool.TryParse(ConfigurationManager.AppSettings["Feature:" + feature], out var value) ? value : enabledByDefault;
         }
 
+        // Caption suggestions (Models/CaptionWriter.cs): any OpenAI-compatible chat endpoint. Defaults to Ollama on this machine.
+        public static string CaptionAiUrl => Get("CaptionAiUrl", "http://localhost:11434/v1");
+        public static string CaptionAiModel => Get("CaptionAiModel", "gemma3:12b");
+        public static string CaptionAiKey => Get("CaptionAiKey", null);
+        /// <summary>Send the picture to the model too (needs a vision model). Default true.</summary>
+        public static bool CaptionAiSendImage => !bool.TryParse(ConfigurationManager.AppSettings["CaptionAiSendImage"], out var v) || v;
+
         public static string FfmpegPath => Path.Combine(ToolsFolder, "ffmpeg.exe");
 
         public static string FfprobePath => Path.Combine(ToolsFolder, "ffprobe.exe");
