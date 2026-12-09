@@ -40,8 +40,13 @@ namespace MediaManager.Models
             public string Error { get; set; }
         }
 
-        public static async Task<Suggestion> SuggestAsync(string picturePath, string request)
+        /// <param name="styleNotes">The owner's saved caption style (AppValues.CaptionStyleNotes), followed on every caption.</param>
+        public static async Task<Suggestion> SuggestAsync(string picturePath, string request, string styleNotes = null)
         {
+            string systemPrompt = string.IsNullOrWhiteSpace(styleNotes)
+                ? SystemPrompt
+                : SystemPrompt + "\n\nAlways follow this house style for captions:\n" + styleNotes.Trim();
+
             if (string.IsNullOrWhiteSpace(request))
                 request = "Write a funny caption for this picture.";
             if (request.Length > 1000)
@@ -65,7 +70,7 @@ namespace MediaManager.Models
                 temperature = 0.9,
                 messages = new object[]
                 {
-                    new { role = "system", content = SystemPrompt },
+                    new { role = "system", content = systemPrompt },
                     new { role = "user", content = userContent }
                 }
             };

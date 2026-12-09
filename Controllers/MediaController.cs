@@ -1241,7 +1241,8 @@ namespace MediaManager.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [ValidateInput(false)] // captions may hold < or &; they're drawn into pixels, never put in a page
-        public async Task<JsonResult> SaveCaptionedCopy(string folder, string fileName, string top, string bottom)
+        public async Task<JsonResult> SaveCaptionedCopy(string folder, string fileName, string top, string bottom,
+            string fill = null, string outline = null, string font = null, string size = null, bool? capitals = null)
         {
             string sourcePath = MediaPaths.ResolveFile(folder, fileName);
             if (sourcePath == null || !System.IO.File.Exists(sourcePath))
@@ -1252,7 +1253,8 @@ namespace MediaManager.Controllers
             string name = Path.GetFileName(sourcePath);
             string directory = Path.GetDirectoryName(sourcePath);
             string newName = FreeName(directory, Path.GetFileNameWithoutExtension(name) + " (captioned)" + CaptionedCopy.CopyExtension(name));
-            string error = await CaptionedCopy.MakeAsync(sourcePath, Path.Combine(directory, newName), top, bottom);
+            var style = CaptionedCopy.Style.From(fill, outline, font, size, capitals);
+            string error = await CaptionedCopy.MakeAsync(sourcePath, Path.Combine(directory, newName), top, bottom, style);
             if (error != null)
             {
                 ActivityLog.Error(ActivityLog.Copy, "Couldn't save a captioned copy: " + error, folder, name);
@@ -1276,10 +1278,26 @@ namespace MediaManager.Controllers
             if (MediaPaths.KindOf(fileName) != MediaKind.Image)
                 return Json(new { success = false, message = "Captions are for pictures." });
 
-            var suggestion = await CaptionWriter.SuggestAsync(sourcePath, prompt);
+            var suggestion = await CaptionWriter.SuggestAsync(sourcePath, prompt, AppValues.Get(AppValues.CaptionStyleNotes));
             if (suggestion.Error != null)
                 return Json(new { success = false, message = suggestion.Error });
             return Json(new { success = true, top = suggestion.Top, bottom = suggestion.Bottom });
+        }
+
+        /// <summary>The caption style notes Suggest always follows (site-wide, in the database).</summary>
+        [HttpGet]
+        public JsonResult CaptionStyleNotes()
+        {
+            return Json(new { success = true, notes = AppValues.Get(AppValues.CaptionStyleNotes) }, JsonRequestBehavior.AllowGet);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [ValidateInput(false)] // only ever sent to the caption AI and shown back in a text box
+        public JsonResult SaveCaptionStyleNotes(string notes)
+        {
+            AppValues.Set(AppValues.CaptionStyleNotes, notes);
+            return Json(new { success = true });
         }
 
         /// <summary>

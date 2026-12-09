@@ -174,6 +174,15 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.MediaT
     CREATE INDEX IX_MediaTags_Tag ON dbo.MediaTags (TagId) INCLUDE (Folder, FileName, TaggedAt);
 GO
 
+-- Small site-wide values the owner sets in the app, e.g. the caption style notes (Models/AppValues.cs)
+IF OBJECT_ID('dbo.AppValues', 'U') IS NULL
+CREATE TABLE dbo.AppValues (
+    Name      NVARCHAR(100)  NOT NULL PRIMARY KEY,
+    Value     NVARCHAR(4000) NOT NULL,
+    UpdatedAt DATETIME2(0)   NOT NULL CONSTRAINT DF_AppValues_UpdatedAt DEFAULT SYSDATETIME()
+);
+GO
+
 -- What the site has been doing (Activity page, Models/ActivityLog.cs). Entries older than 60 days are removed by the app.
 IF OBJECT_ID('dbo.ActivityLog', 'U') IS NULL
 CREATE TABLE dbo.ActivityLog (

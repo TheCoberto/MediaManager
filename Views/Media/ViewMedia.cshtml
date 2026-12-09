@@ -95,6 +95,25 @@
         </div>
         <input id="captionTop" class="form-control" style="max-width:none; margin-bottom:6px;" maxlength="300" placeholder="Top text" />
         <input id="captionBottom" class="form-control" style="max-width:none; margin-bottom:8px;" maxlength="300" placeholder="Bottom text" />
+        @* Text style: remembered in this browser (localStorage) *@
+        <div class="caption-style" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:center; margin-bottom:8px;">
+            <label style="font-weight:normal; margin:0;">Text <input type="color" id="captionFill" value="#ffffff" /></label>
+            <label style="font-weight:normal; margin:0;">Outline <input type="color" id="captionOutline" value="#000000" /></label>
+            <select id="captionFont" class="form-control" style="width:auto; display:inline-block;">
+                @foreach (var f in MediaManager.Models.CaptionedCopy.Fonts)
+                {
+                    <option value="@f" style="font-family:'@f';">@f</option>
+                }
+            </select>
+            <label style="font-weight:normal; margin:0;">Size <input type="range" id="captionSize" min="0.5" max="2" step="0.1" value="1" style="display:inline-block; width:90px; vertical-align:middle;" /></label>
+            <label style="font-weight:normal; margin:0;"><input type="checkbox" id="captionCaps" checked /> CAPITALS</label>
+        </div>
+        <details id="captionNotesBox" style="margin-bottom:8px;">
+            <summary style="cursor:pointer;">Style notes for Suggest <span style="opacity:.7;">(saved for the whole site; the AI follows them every time)</span></summary>
+            <textarea id="captionNotes" class="form-control" rows="3" style="max-width:none; margin:6px 0;" maxlength="4000"
+                      placeholder="e.g. Short and sarcastic, lots of innuendo, no emojis, top is the setup and bottom is the punchline"></textarea>
+            <button id="captionNotesSaveBtn">Save style notes</button>
+        </details>
         <canvas id="captionPreview" style="max-width:100%; display:block; margin:0 auto 8px;"></canvas>
         <div style="text-align:center;">
             <button id="captionSaveBtn" title="Save a new picture with this caption next to this one. This file isn't changed.">Save captioned copy</button>
@@ -400,9 +419,10 @@
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, w, h);
 
-                const margin = Math.max(4, w * 0.03), boxW = w - 2 * margin, maxBoxH = h * 0.28;
+                const st = captionStyle();
+                const margin = Math.max(4, w * 0.03), boxW = w - 2 * margin, maxBoxH = h * 0.28 * Math.max(1, st.size);
                 function wrap(text, size) {
-                    ctx.font = 'bold ' + size + 'px Impact, "Arial Black", Arial, sans-serif';
+                    ctx.font = 'bold ' + size + 'px "' + st.font + '", Impact, "Arial Black", Arial, sans-serif';
                     const lines = []; let line = '';
                     text.split(' ').forEach(word => {
                         const tryLine = line ? line + ' ' + word : word;
@@ -412,9 +432,10 @@
                     return lines;
                 }
                 function draw(raw, atTop) {
-                    const text = raw.trim().replace(/\s+/g, ' ').toUpperCase();
+                    let text = raw.trim().replace(/\s+/g, ' ');
+                    if (st.capitals) text = text.toUpperCase();
                     if (!text) return;
-                    let size = Math.max(12, Math.min(h / 8, w / 6)), lines;
+                    let size = Math.max(12, Math.min(h / 8, w / 6) * st.size), lines;
                     while (true) {
                         lines = wrap(text, size);
                         const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
@@ -425,14 +446,54 @@
                     let y = atTop ? margin : h - margin - lines.length * lineH;
                     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
                     ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, size / 8);
-                    ctx.strokeStyle = 'black'; ctx.fillStyle = 'white';
+                    ctx.strokeStyle = st.outline; ctx.fillStyle = st.fill;
                     lines.forEach(l => { ctx.strokeText(l, w / 2, y); ctx.fillText(l, w / 2, y); y += lineH; });
                 }
                 draw($('#captionTop').val(), true);
                 draw($('#captionBottom').val(), false);
             }
 
-            $('#captionToggleBtn').on('click', () => { $('#captionPanel').toggle(); drawCaptionPreview(); });
+            // Text style controls, remembered in this browser
+            const STYLE_KEY = 'mm.captionStyle';
+            function captionStyle() {
+                return {
+                    fill: $('#captionFill').val(), outline: $('#captionOutline').val(), font: $('#captionFont').val(),
+                    size: parseFloat($('#captionSize').val()) || 1, capitals: $('#captionCaps').is(':checked')
+                };
+            }
+            try {
+                const saved = JSON.parse(localStorage.getItem(STYLE_KEY) || 'null');
+                if (saved) {
+                    if (saved.fill) $('#captionFill').val(saved.fill);
+                    if (saved.outline) $('#captionOutline').val(saved.outline);
+                    if (saved.font && $('#captionFont option').filter((i, o) => o.value === saved.font).length) $('#captionFont').val(saved.font);
+                    if (saved.size) $('#captionSize').val(saved.size);
+                    if (typeof saved.capitals === 'boolean') $('#captionCaps').prop('checked', saved.capitals);
+                }
+            } catch (e) { /* private browsing or bad data: keep the defaults */ }
+            $('#captionFill, #captionOutline, #captionFont, #captionSize, #captionCaps').on('input change', function () {
+                try { localStorage.setItem(STYLE_KEY, JSON.stringify(captionStyle())); } catch (e) { }
+                drawCaptionPreview();
+            });
+
+            // Style notes: site-wide, loaded the first time the caption box opens
+            let notesLoaded = false;
+            function loadNotes() {
+                if (notesLoaded) return;
+                notesLoaded = true;
+                $.getJSON(window.MEDIA_URLS.captionStyleNotes).then(
+                    res => { if (res && res.success) { $('#captionNotes').val(res.notes || ''); if (res.notes) $('#captionNotesBox').prop('open', true); } },
+                    () => { notesLoaded = false; });
+            }
+            $('#captionNotesSaveBtn').on('click', function () {
+                const $btn = $(this);
+                T.busy($btn, 'Saving...');
+                T.post(window.MEDIA_URLS.saveCaptionStyleNotes, { notes: $('#captionNotes').val() }).then(
+                    () => { T.idle($btn); T.showToast('Style notes saved. Suggest will follow them every time.', 4000); },
+                    () => T.idle($btn));
+            });
+
+            $('#captionToggleBtn').on('click', () => { $('#captionPanel').toggle(); loadNotes(); drawCaptionPreview(); });
             $('#captionTop, #captionBottom').on('input', drawCaptionPreview);
             document.addEventListener('mediatools:playerready', drawCaptionPreview);
 
@@ -450,7 +511,11 @@
                 if (!top.trim() && !bottom.trim()) { T.showToast('Type a caption first.'); return; }
                 const $btn = $(this);
                 T.busy($btn, 'Saving...');
-                T.post(window.MEDIA_URLS.saveCaptioned, { folder, fileName: file, top, bottom }).then(
+                const st = captionStyle();
+                T.post(window.MEDIA_URLS.saveCaptioned, {
+                    folder, fileName: file, top, bottom,
+                    fill: st.fill, outline: st.outline, font: st.font, size: String(st.size), capitals: st.capitals
+                }).then(
                     res => T.links(folder, res.newName).then(
                         l => T.goWithMessage(l.view, 'Saved the captioned copy as "' + res.newName + '".'),
                         () => T.idle($btn)),
