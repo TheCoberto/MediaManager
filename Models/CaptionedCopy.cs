@@ -25,8 +25,43 @@ namespace MediaManager.Models
         private static readonly SemaphoreSlim Gate = new SemaphoreSlim(2);
         private const long JpegQuality = 95;
 
-        /// <summary>Fonts tried in order; the first one installed is used.</summary>
-        private static readonly string[] FontFamilies = { "Impact", "Arial Black", "Arial" };
+        /// <summary>Fonts the caption box offers (the View page lists the same ones). Falls back to the next installed one.</summary>
+        public static readonly string[] Fonts = { "Impact", "Arial Black", "Arial", "Comic Sans MS", "Georgia", "Segoe Script", "Courier New" };
+
+        /// <summary>How the caption looks: colours, font, size and capitals.</summary>
+        public class Style
+        {
+            public Color Fill { get; set; } = Color.White;
+            public Color Outline { get; set; } = Color.Black;
+            public string Font { get; set; } = "Impact";
+            /// <summary>Size relative to the default, 0.5 to 2.</summary>
+            public float Scale { get; set; } = 1f;
+            public bool Capitals { get; set; } = true;
+
+            /// <summary>The style from the View page's controls; anything missing or invalid keeps its default.</summary>
+            public static Style From(string fill, string outline, string font, string size, bool? capitals)
+            {
+                var style = new Style();
+                style.Fill = ParseColor(fill) ?? style.Fill;
+                style.Outline = ParseColor(outline) ?? style.Outline;
+                if (Fonts.Contains(font, StringComparer.OrdinalIgnoreCase))
+                    style.Font = font;
+                if (float.TryParse(size, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float s))
+                    style.Scale = Math.Max(0.5f, Math.Min(2f, s));
+                style.Capitals = capitals ?? true;
+                return style;
+            }
+
+            /// <summary>"#rrggbb" to a colour, or null.</summary>
+            private static Color? ParseColor(string hex)
+            {
+                if (hex == null || hex.Length != 7 || hex[0] != '#')
+                    return null;
+                return int.TryParse(hex.Substring(1), System.Globalization.NumberStyles.HexNumber, null, out int rgb)
+                    ? Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255)
+                    : (Color?)null;
+            }
+        }
 
         public static string CopyExtension(string fileName)
         {
@@ -34,10 +69,11 @@ namespace MediaManager.Models
         }
 
         /// <summary>Returns null when it worked, or why it didn't (nothing is left behind then).</summary>
-        public static async Task<string> MakeAsync(string sourcePath, string targetPath, string top, string bottom)
+        public static async Task<string> MakeAsync(string sourcePath, string targetPath, string top, string bottom, Style style = null)
         {
-            top = Clean(top);
-            bottom = Clean(bottom);
+            style = style ?? new Style();
+            top = Clean(top, style.Capitals);
+            bottom = Clean(bottom, style.Capitals);
             if (top.Length == 0 && bottom.Length == 0)
                 return "Type a caption first.";
 
@@ -79,9 +115,9 @@ namespace MediaManager.Models
                             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
 
                             if (top.Length > 0)
-                                DrawCaption(g, canvas.Width, canvas.Height, top, atTop: true);
+                                DrawCaption(g, canvas.Width, canvas.Height, top, atTop: true, style);
                             if (bottom.Length > 0)
-                                DrawCaption(g, canvas.Width, canvas.Height, bottom, atTop: false);
+                                DrawCaption(g, canvas.Width, canvas.Height, bottom, atTop: false, style);
                         }
 
                         if (png)
@@ -115,15 +151,15 @@ namespace MediaManager.Models
             }
         }
 
-        /// <summary>One line, trimmed, capped; meme captions are upper case.</summary>
-        public static string Clean(string text)
+        /// <summary>One line, trimmed, capped; upper case unless the style says otherwise.</summary>
+        public static string Clean(string text, bool capitals = true)
         {
             if (string.IsNullOrWhiteSpace(text))
                 return "";
             text = string.Join(" ", text.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
             if (text.Length > MaxCaptionLength)
                 text = text.Substring(0, MaxCaptionLength);
-            return text.ToUpperInvariant();
+            return capitals ? text.ToUpperInvariant() : text;
         }
 
         private static Image Load(string path)
@@ -149,17 +185,17 @@ namespace MediaManager.Models
         /// Wraps the text to the picture's width and shrinks it until it fits in about a quarter of the height,
         /// then draws it white with a black outline.
         /// </summary>
-        private static void DrawCaption(Graphics g, int width, int height, string text, bool atTop)
+        private static void DrawCaption(Graphics g, int width, int height, string text, bool atTop, Style style)
         {
-            var family = PickFamily();
+            var family = PickFamily(style.Font);
             float margin = Math.Max(4f, width * 0.03f);
             float boxWidth = width - 2 * margin;
-            float maxBoxHeight = height * 0.28f;
+            float maxBoxHeight = height * 0.28f * Math.Max(1f, style.Scale);
 
             using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = atTop ? StringAlignment.Near : StringAlignment.Far })
             {
-                // Largest size whose wrapped text fits; start near a tenth of the height
-                float emSize = Math.Max(12f, Math.Min(height / 8f, width / 6f));
+                // Largest size whose wrapped text fits; start near a tenth of the height, times the chosen size
+                float emSize = Math.Max(12f, Math.Min(height / 8f, width / 6f) * style.Scale);
                 SizeF measured;
                 while (true)
                 {
@@ -177,18 +213,20 @@ namespace MediaManager.Models
                 using (var path = new GraphicsPath())
                 {
                     path.AddString(text, family, (int)FontStyle.Bold, emSize, box, format);
-                    using (var outline = new Pen(Color.Black, Math.Max(2f, emSize / 8f)) { LineJoin = LineJoin.Round })
+                    using (var outline = new Pen(style.Outline, Math.Max(2f, emSize / 8f)) { LineJoin = LineJoin.Round })
                         g.DrawPath(outline, path);
-                    g.FillPath(Brushes.White, path);
+                    using (var fill = new SolidBrush(style.Fill))
+                        g.FillPath(fill, path);
                 }
             }
         }
 
-        private static FontFamily PickFamily()
+        /// <summary>The chosen font if it's installed, else the first installed of the list.</summary>
+        private static FontFamily PickFamily(string wanted)
         {
             using (var installed = new InstalledFontCollection())
             {
-                foreach (string name in FontFamilies)
+                foreach (string name in new[] { wanted }.Concat(Fonts))
                     if (installed.Families.Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
                         return new FontFamily(name);
             }
