@@ -1235,6 +1235,54 @@ namespace MediaManager.Controllers
         }
 
         /// <summary>
+        /// View page's Save Captioned Copy: writes "name (captioned).jpg" (.png for a PNG) next to the picture with
+        /// meme-style text at the top and / or bottom (Models/CaptionedCopy.cs). The original isn't changed.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [ValidateInput(false)] // captions may hold < or &; they're drawn into pixels, never put in a page
+        public async Task<JsonResult> SaveCaptionedCopy(string folder, string fileName, string top, string bottom)
+        {
+            string sourcePath = MediaPaths.ResolveFile(folder, fileName);
+            if (sourcePath == null || !System.IO.File.Exists(sourcePath))
+                return Json(new { success = false, message = "File not found." });
+            if (MediaPaths.KindOf(fileName) != MediaKind.Image)
+                return Json(new { success = false, message = "Captions are for pictures." });
+
+            string name = Path.GetFileName(sourcePath);
+            string directory = Path.GetDirectoryName(sourcePath);
+            string newName = FreeName(directory, Path.GetFileNameWithoutExtension(name) + " (captioned)" + CaptionedCopy.CopyExtension(name));
+            string error = await CaptionedCopy.MakeAsync(sourcePath, Path.Combine(directory, newName), top, bottom);
+            if (error != null)
+            {
+                ActivityLog.Error(ActivityLog.Copy, "Couldn't save a captioned copy: " + error, folder, name);
+                return Json(new { success = false, message = error });
+            }
+
+            InvalidateFolderCache(folder);
+            ActivityLog.Write(ActivityLog.Copy, "Captioned copy of " + name + ".", folder, newName);
+            return Json(new { success = true, newName });
+        }
+
+        /// <summary>View page's caption Suggest: asks the caption AI (Models/CaptionWriter.cs) for a top / bottom caption.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [ValidateInput(false)]
+        public async Task<JsonResult> SuggestCaption(string folder, string fileName, string prompt)
+        {
+            string sourcePath = MediaPaths.ResolveFile(folder, fileName);
+            if (sourcePath == null || !System.IO.File.Exists(sourcePath))
+                return Json(new { success = false, message = "File not found." });
+            if (MediaPaths.KindOf(fileName) != MediaKind.Image)
+                return Json(new { success = false, message = "Captions are for pictures." });
+
+            var suggestion = await CaptionWriter.SuggestAsync(sourcePath, prompt);
+            if (suggestion.Error != null)
+                return Json(new { success = false, message = suggestion.Error });
+            return Json(new { success = true, top = suggestion.Top, bottom = suggestion.Bottom });
+        }
+
+        /// <summary>
         /// View page's Save Snapshot: saves what's showing as a full-size JPEG next to the file, turned
         /// <paramref name="degrees"/> clockwise like it's shown. Videos: the frame at <paramref name="seconds"/>, as
         /// "name (frame m-ss.fff).jpg" (Models/VideoSnapshot.cs). Pictures: the picture, as "name (snapshot).jpg"
