@@ -155,6 +155,7 @@
     <Compile Include="Models\LibraryIndex.cs" />
     <Compile Include="Models\MediaPaths.cs" />
     <Compile Include="Models\Favorites.cs" />
+    <Compile Include="Models\FavoriteFolders.cs" />
     <Compile Include="Models\SharedFolders.cs" />
     <Compile Include="Models\Guestbook.cs" />
     <Compile Include="Controllers\GuestbookController.cs" />

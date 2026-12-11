@@ -149,6 +149,15 @@ CREATE TABLE dbo.Favorites (
     CreatedAt  DATETIME       NOT NULL DEFAULT GETDATE()
 );
 GO
+-- Owner's favorite folders (bookmarks at the top of the Favorites page, star button in a gallery). Removed when the
+-- folder is deleted through the site.
+IF OBJECT_ID('dbo.FavoriteFolders', 'U') IS NULL
+CREATE TABLE dbo.FavoriteFolders (
+    FavoriteFolderId INT IDENTITY(1,1) PRIMARY KEY,
+    Folder           NVARCHAR(1000) NOT NULL,     -- relative to the media root, never '' (the top folder)
+    CreatedAt        DATETIME       NOT NULL DEFAULT GETDATE()
+);
+GO
 -- The owner's tags (Tags page, Models/Tags.cs) and which files carry each one. Kept in step with
 -- Rename/Move/Delete done through the site, like Favorites.
 IF OBJECT_ID('dbo.Tags', 'U') IS NULL

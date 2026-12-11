@@ -2,16 +2,74 @@
 
 @{
     ViewBag.Title = "Favorites";
+    var folders = ViewBag.Folders as List<MediaManager.Controllers.FavoritesController.FavoriteFolderView>
+                  ?? new List<MediaManager.Controllers.FavoritesController.FavoriteFolderView>();
 }
+
+<style>
+    .fav-folders { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 25px; }
+    .fav-folder { position: relative; width: 170px; padding: 8px; border: 1px solid #555; border-radius: 8px; text-align: center; }
+    .fav-folder-link { text-decoration: none !important; color: inherit; display: block; }
+    .fav-folder-thumb { height: 110px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+                        border-radius: 5px; background: rgba(127,127,127,.15); font-size: 42px; }
+    .fav-folder-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .fav-folder-name { margin-top: 6px; font-weight: bold; word-break: break-word; }
+    .fav-folder-info, .fav-folder-path { font-size: 12px; opacity: .8; word-break: break-word; }
+    .fav-folder .unfavFolderBtn { position: absolute; top: 12px; right: 12px; padding: 1px 7px; }
+</style>
 
 <h2>Favorites</h2>
 <h4 id="favCount">@Model.Count favorite@(Model.Count == 1 ? "" : "s")</h4>
 
 @Html.Partial("_MediaTools")
 
+@if (folders.Any())
+{
+    <h3 style="text-align:center;">Favorite folders</h3>
+    <div id="favFolders" class="fav-folders">
+        @foreach (var d in folders)
+        {
+            <div class="fav-folder" data-id="@d.FavoriteFolderId" data-folder="@d.Folder">
+                @if (d.Exists)
+                {
+                    <a href="@Url.GalleryLink(d.Folder)" class="fav-folder-link" title="@d.Folder">
+                        <div class="fav-folder-thumb">
+                            @if (d.ThumbUrl != null)
+                            {
+                                <img src="@d.ThumbUrl" alt="" loading="lazy" />
+                            }
+                            else
+                            {
+                                <span>&#128193;</span>
+                            }
+                        </div>
+                        <div class="fav-folder-name">@d.Name</div>
+                    </a>
+                    <div class="fav-folder-info">
+                        @d.FileCount file@(d.FileCount == 1 ? "" : "s")@(d.SubfolderCount > 0 ? " · " + d.SubfolderCount + " folder" + (d.SubfolderCount == 1 ? "" : "s") : "")
+                    </div>
+                    <div class="fav-folder-path">@d.Folder</div>
+                    <button class="unfavFolderBtn favBtn is-favorite" title="Remove this folder from Favorites">&#9733;</button>
+                }
+                else
+                {
+                    <div class="fav-folder-thumb"><span>&#10060;</span></div>
+                    <div class="fav-folder-name">@d.Name</div>
+                    <div class="fav-folder-path text-danger">This folder is no longer there.</div>
+                    <button class="removeMissingFolderBtn">Remove</button>
+                }
+            </div>
+        }
+    </div>
+    if (Model.Any())
+    {
+        <h3 style="text-align:center;">Favorite files</h3>
+    }
+}
+
 @if (!Model.Any())
 {
-    <p style="opacity:.8;">No favorites yet. Use the &#9734; Favorite button in a gallery or on a file's page to add some.</p>
+    <p style="opacity:.8;">@(folders.Any() ? "No favorite files yet." : "No favorites yet.") Use the &#9734; Favorite button in a gallery or on a file's page to add files, or &#9734; Favorite folder at the top of a gallery to add a folder.</p>
 }
 else
 {
@@ -19,6 +77,15 @@ else
         <input type="text" id="favSearch" placeholder="Search favorites..." style="padding:8px; width:250px; border-radius:5px;" />
         <a href="@Url.Action("Favorites", "BulkDownload")" class="btn btn-default" style="margin-left:8px;"
            title="Every favorite as one ZIP, in their folders">&#11015; Download all</a>
+        <select id="favSort" class="form-control" style="display:inline-block; width:auto; margin-left:8px;" title="Sort favorites">
+            <option value="newest">Newest favorited first</option>
+            <option value="oldest">Oldest favorited first</option>
+            <option value="name">Name A&ndash;Z</option>
+            <option value="name-desc">Name Z&ndash;A</option>
+            <option value="folder">Folder, then name</option>
+            <option value="shuffle">Shuffled</option>
+        </select>
+        <button type="button" id="favReshuffle" class="btn btn-default" style="margin-left:4px; display:none;" title="Shuffle again">&#128256; Reshuffle</button>
         <span id="favShown" style="margin-left:10px; opacity:.8;"></span>
     </div>
 }
@@ -27,6 +94,7 @@ else
     @foreach (var f in Model)
     {
         <div class="media-item fav-item" data-id="@f.FavoriteId" data-folder="@f.Folder" data-file="@f.FileName"
+             data-created="@f.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss.fff")"
              data-search="@((f.Folder + "/" + f.FileName).ToLowerInvariant())"
              style="margin-bottom:25px; border-bottom:1px solid #555; padding-bottom:15px;">
             <h4 style="word-break:break-all;">@f.FileName</h4>
@@ -79,9 +147,62 @@ else
                 updateCounts();
             });
 
+            // Sorting: rearranges the items already on the page; the choice is remembered in this browser.
+            const SORT_KEY = 'favoritesSort';
+            const cmpText = (x, y) => (x || '').localeCompare(y || '', undefined, { numeric: true, sensitivity: 'base' });
+            const byName = (a, b) => cmpText(a.dataset.file, b.dataset.file);
+            const byCreated = (a, b) => (a.dataset.created || '').localeCompare(b.dataset.created || '')
+                || (+a.dataset.id - +b.dataset.id);
+            const sorters = {
+                newest: (a, b) => byCreated(b, a),
+                oldest: byCreated,
+                name: byName,
+                'name-desc': (a, b) => byName(b, a),
+                folder: (a, b) => cmpText(a.dataset.folder, b.dataset.folder) || byName(a, b)
+            };
+
+            function applySort(mode) {
+                const items = $('.fav-item').get();
+                if (mode === 'shuffle') {
+                    for (let i = items.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [items[i], items[j]] = [items[j], items[i]];
+                    }
+                } else {
+                    items.sort(sorters[mode] || sorters.newest);
+                }
+                $('#favList').append(items);
+                $('#favReshuffle').toggle(mode === 'shuffle');
+            }
+
+            const saved = localStorage.getItem(SORT_KEY);
+            if (saved && sorters[saved] || saved === 'shuffle') $('#favSort').val(saved);
+            if ($('#favSort').val() && $('#favSort').val() !== 'newest') applySort($('#favSort').val());
+
+            $('#favSort').on('change', function () {
+                localStorage.setItem(SORT_KEY, this.value);
+                applySort(this.value);
+            });
+            $('#favReshuffle').on('click', () => applySort('shuffle'));
+
             $(document).on('click', '.unfavBtn', function () {
                 const $item = $(this).closest('.fav-item');
                 T.setFavorite($item.attr('data-folder'), $item.attr('data-file'), false).then(() => removeItem($item), () => { });
+            });
+
+            function removeFolderCard($card) {
+                $card.fadeOut(200, function () { $(this).remove(); });
+            }
+
+            $(document).on('click', '.unfavFolderBtn', function () {
+                const $card = $(this).closest('.fav-folder');
+                T.post(window.MEDIA_URLS.setFavoriteFolder, { folder: $card.attr('data-folder'), favorite: false })
+                    .then(() => { T.showToast('Folder removed from Favorites'); removeFolderCard($card); }, () => { });
+            });
+
+            $(document).on('click', '.removeMissingFolderBtn', function () {
+                const $card = $(this).closest('.fav-folder');
+                T.post(window.MEDIA_URLS.removeFavoriteFolder, { id: $card.attr('data-id') }).then(() => removeFolderCard($card), () => { });
             });
 
             $(document).on('click', '.removeMissingBtn', function () {
