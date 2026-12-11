@@ -40,7 +40,78 @@ namespace MediaManager.Controllers
                 };
             }).ToList();
 
+            ViewBag.Folders = FavoriteFolders.GetAll().Select(FolderView).ToList();
             return View(items);
+        }
+
+        public class FavoriteFolderView
+        {
+            public int FavoriteFolderId { get; set; }
+            public string Folder { get; set; }
+            public string Name { get; set; }
+            public DateTime CreatedAt { get; set; }
+            public bool Exists { get; set; }
+            public int FileCount { get; set; }
+            public int SubfolderCount { get; set; }
+            /// <summary>A picture for the card (first file in name order that gets a thumbnail), or null.</summary>
+            public string ThumbUrl { get; set; }
+        }
+
+        private FavoriteFolderView FolderView(FavoriteFolderItem f)
+        {
+            string path = MediaPaths.ResolveFolder(f.Folder);
+            int slash = f.Folder.LastIndexOf('/');
+            var view = new FavoriteFolderView
+            {
+                FavoriteFolderId = f.FavoriteFolderId,
+                Folder = f.Folder,
+                Name = slash < 0 ? f.Folder : f.Folder.Substring(slash + 1),
+                CreatedAt = f.CreatedAt,
+                Exists = path != null && System.IO.Directory.Exists(path)
+            };
+            if (!view.Exists)
+                return view;
+
+            try
+            {
+                var files = System.IO.Directory.EnumerateFiles(path).Where(MediaPaths.IsSupportedMedia)
+                    .Select(System.IO.Path.GetFileName).OrderBy(n => n, NaturalStringComparer.Instance).ToList();
+                view.FileCount = files.Count;
+                view.SubfolderCount = System.IO.Directory.EnumerateDirectories(path)
+                    .Count(d => !MediaPaths.IsExcludedFolder(System.IO.Path.GetFileName(d)));
+                view.ThumbUrl = files.Take(20).Select(n => Thumbnails.UrlFor(Url, f.Folder, n)).FirstOrDefault(u => u != null);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException) { }
+            return view;
+        }
+
+        /// <summary>Star / unstar a folder (the top folder can't be one).</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public JsonResult SetFolder(string folder, bool favorite)
+        {
+            folder = MediaPaths.NormalizeFolder(folder);
+            if (folder.Length == 0 || MediaPaths.ResolveFolder(folder) == null)
+                return Json(new { success = false, message = "Invalid folder." });
+            if (favorite && !System.IO.Directory.Exists(MediaPaths.ResolveFolder(folder)))
+                return Json(new { success = false, message = "Folder not found." });
+
+            FavoriteFolders.Set(folder, favorite);
+            ActivityLog.Write(ActivityLog.Favorites, (favorite ? "Added the folder " : "Removed the folder ") + folder
+                + (favorite ? " to favorites." : " from favorites."));
+            return Json(new { success = true, favorite });
+        }
+
+        /// <summary>Remove a favorite folder by id (used for ones that have gone missing).</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public JsonResult RemoveFolder(int id)
+        {
+            var gone = FavoriteFolders.Get(id);
+            FavoriteFolders.RemoveById(id);
+            if (gone != null)
+                ActivityLog.Write(ActivityLog.Favorites, "Removed a missing folder from favorites: " + gone.Folder + ".");
+            return Json(new { success = true });
         }
 
         /// <summary>Star / unstar a file.</summary>

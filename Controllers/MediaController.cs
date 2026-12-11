@@ -48,6 +48,7 @@ namespace MediaManager.Controllers
             ViewBag.GuestLogin = SiteSettings.GuestPasswordHash != null;
             ViewBag.SharedDirectly = SharedFolders.IsSharedDirectly(folder);
             ViewBag.Shared = SharedFolders.IsShared(folder);
+            ViewBag.FolderFavorite = folder.Length > 0 && FavoriteFolders.IsFavorite(folder);
             return View("Gallery");
         }
 
@@ -812,6 +813,7 @@ namespace MediaManager.Controllers
                 }
 
                 InvalidateAllMediaCaches();
+                FavoriteFolders.RemoveTree(folder);
                 ActivityLog.Write(ActivityLog.Delete, message + " (folder " + folder + ")");
                 return Json(new { success = true, message, parent });
             }

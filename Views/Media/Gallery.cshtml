@@ -73,6 +73,14 @@
     <button id="downloadFolderBtn" title="Download everything in this folder as one ZIP">&#11015; Download folder</button>
     <button type="button" title="Find files in this folder (and its subfolders) that are exact copies of each other"
             onclick="location.href='@Url.FolderLink("Index", "Duplicates", (string)ViewBag.Folder)'">&#128203; Find duplicates</button>
+    @if (galleryFolder.Length > 0)
+    {
+        bool folderFavorite = ViewBag.FolderFavorite == true;
+        <button id="favFolderBtn" class="favBtn@(folderFavorite ? " is-favorite" : "")" data-favorite="@(folderFavorite ? "true" : "false")"
+                title="@(folderFavorite ? "Remove this folder from Favorites" : "Add this folder to Favorites (a shortcut to it; the files themselves aren't starred)")">
+            @(folderFavorite ? "★ Favorite folder" : "☆ Favorite folder")
+        </button>
+    }
     @if (ViewBag.GuestLogin == true)
     {
         bool sharedDirectly = ViewBag.SharedDirectly == true;
@@ -714,6 +722,19 @@
                     }, () => T.idle($btn));
                 })
                 .fail(xhr => { if (xhr.status !== 401) alert("Couldn't check the folder (" + xhr.status + ")."); });
+        });
+
+        // ---------- favorite this folder ----------
+        $('#favFolderBtn').on('click', function () {
+            const $btn = $(this);
+            const favorite = $btn.attr('data-favorite') !== 'true';
+            T.post(window.MEDIA_URLS.setFavoriteFolder, { folder, favorite }).then(() => {
+                T.showToast(favorite ? 'Folder added to Favorites' : 'Folder removed from Favorites');
+                $btn.attr('data-favorite', favorite ? 'true' : 'false')
+                    .toggleClass('is-favorite', favorite)
+                    .attr('title', favorite ? 'Remove this folder from Favorites' : 'Add this folder to Favorites (a shortcut to it; the files themselves aren\'t starred)')
+                    .text(favorite ? '★ Favorite folder' : '☆ Favorite folder');
+            }, () => { });
         });
 
         // ---------- share this folder with guests ----------
