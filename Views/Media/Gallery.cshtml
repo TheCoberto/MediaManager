@@ -434,7 +434,7 @@
         // ---------- per-item actions (all edit the page in place, no reload / no scroll jump) ----------
 
         // Every action works on the file's own folder (this one, or a subfolder when they're included)
-        $(document).on("click", ".favBtn", function () {
+        $(document).on("click", ".favBtn:not(#favFolderBtn)", function () {
             const $btn = $(this);
             const file = itemFile($btn);
             const makeFavorite = $btn.attr("data-favorite") !== "true";
