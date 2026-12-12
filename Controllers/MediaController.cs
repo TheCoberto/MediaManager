@@ -489,7 +489,30 @@ namespace MediaManager.Controllers
             MediaViews.Record(HttpContext, folder, info.Name);
             ViewBag.Views = MediaViews.CountFor(folder, info.Name);
 
+            // Where you stopped last time in a long video / audio file (owner only)
+            string kind = MediaPaths.KindOf(file);
+            if ((kind == MediaKind.Video || kind == MediaKind.Audio) && !Roles.IsGuest(Session))
+                ViewBag.ResumeAt = PlaybackPositions.Get(folder, info.Name);
+
             return View(model);
+        }
+
+        /// <summary>
+        /// Saves where you are in a long video / audio file (the View page calls it now and then while it plays, and
+        /// when you leave). seconds = 0 forgets it (watched to the end). Owner only.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult SavePosition(string folder, string file, double seconds)
+        {
+            folder = MediaPaths.NormalizeFolder(folder);
+            if (string.IsNullOrEmpty(file) || file.IndexOfAny(new[] { '/', '\\' }) >= 0)
+                return new HttpStatusCodeResult(400);
+            if (!(MediaPaths.ResolveFile(folder, file) is string path) || !System.IO.File.Exists(path))
+                return HttpNotFound();
+
+            PlaybackPositions.Save(folder, Path.GetFileName(path), seconds);
+            return new HttpStatusCodeResult(204);
         }
 
         /// <summary>
@@ -528,6 +551,7 @@ namespace MediaManager.Controllers
             Favorites.Set(folder, file, false);
             Tags.Forget(folder, file);
             MediaViews.Forget(folder, file);
+            PlaybackPositions.Forget(folder, file);
             Flags.Forget(folder, file);
             Thumbnails.Forget(folder, file);
             PlayableCopy.Forget(folder, file);
@@ -564,6 +588,7 @@ namespace MediaManager.Controllers
             Favorites.Set(folder, file, false);
             Tags.Forget(folder, file);
             MediaViews.Forget(folder, file);
+            PlaybackPositions.Forget(folder, file);
             Flags.Forget(folder, file);
             Thumbnails.Forget(folder, file);
             PlayableCopy.Forget(folder, file);
@@ -597,6 +622,7 @@ namespace MediaManager.Controllers
             Favorites.Rename(folder, oldName, newName);
             Tags.Rename(folder, oldName, newName);
             MediaViews.Rename(folder, oldName, newName);
+            PlaybackPositions.Rename(folder, oldName, newName);
             Flags.Move(folder, oldName, folder, newName);
             Thumbnails.Forget(folder, oldName);
             PlayableCopy.Forget(folder, oldName);
@@ -708,6 +734,7 @@ namespace MediaManager.Controllers
             Favorites.Move(folder, file, newFolder, newName);
             Tags.Move(folder, file, newFolder, newName);
             MediaViews.Move(folder, file, newFolder, newName);
+            PlaybackPositions.Move(folder, file, newFolder, newName);
             Flags.Move(folder, file, newFolder, newName);
             Thumbnails.Forget(folder, file);
             PlayableCopy.Forget(folder, file);

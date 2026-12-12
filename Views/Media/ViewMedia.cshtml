@@ -522,6 +522,57 @@
                     () => T.idle($btn));
             });
 
+            // Remember where you stopped in long videos / audio (Models/PlaybackPositions.cs), on any device:
+            // pick up there, save now and then while playing and when leaving, forget it once watched to the end.
+            const resumeAt = @Html.Raw(Json.Encode(ViewBag.ResumeAt));
+            const minLength = @MediaManager.Models.PlaybackPositions.MinLengthSeconds;
+            let resumeWired = null;
+            function wireResume() {
+                const el = document.getElementById('mediaElement');
+                if (resumeAt === null || !el || (el.tagName !== 'VIDEO' && el.tagName !== 'AUDIO') || el === resumeWired) return;
+                resumeWired = el;
+                let lastSaved = -1, lastSaveAt = 0, resumed = false;
+
+                const isLong = () => isFinite(el.duration) && el.duration >= minLength;
+                // The last 15 seconds count as finished (credits)
+                const positionToSave = () => el.currentTime < 5 || el.duration - el.currentTime < 15 ? 0 : Math.floor(el.currentTime);
+                function save(useBeacon) {
+                    if (!isLong()) return;
+                    const seconds = positionToSave();
+                    if (seconds === lastSaved) return;
+                    lastSaved = seconds; lastSaveAt = Date.now();
+                    const data = new FormData();
+                    data.append('folder', folder); data.append('file', file); data.append('seconds', seconds);
+                    data.append('__RequestVerificationToken', $('input[name="__RequestVerificationToken"]').first().val() || '');
+                    const url = '@Url.Action("SavePosition", "Media")';
+                    if (useBeacon && navigator.sendBeacon) navigator.sendBeacon(url, data);
+                    else fetch(url, { method: 'POST', body: data, credentials: 'same-origin' }).catch(() => { });
+                }
+
+                function resume() {
+                    if (resumed) return;
+                    resumed = true;
+                    if (isLong() && resumeAt > 5 && resumeAt < el.duration - 15) {
+                        el.currentTime = resumeAt;
+                        lastSaved = Math.floor(resumeAt);
+                        T.showToast('Picked up where you left off (' + formatDuration(resumeAt) + '). Press Home to start over.', 5000);
+                    }
+                }
+                if (el.readyState >= 1) resume(); else el.addEventListener('loadedmetadata', resume);
+
+                el.addEventListener('timeupdate', () => { if (!el.paused && Date.now() - lastSaveAt > 10000) save(false); });
+                el.addEventListener('pause', () => save(false));
+                el.addEventListener('ended', () => save(false));
+                window.addEventListener('pagehide', () => save(true));
+                document.addEventListener('keydown', e => {
+                    if (e.key !== 'Home' || e.target.matches('input, textarea, select')) return;
+                    e.preventDefault();
+                    const cur = document.getElementById('mediaElement'); if (cur) cur.currentTime = 0;
+                });
+            }
+            wireResume();
+            document.addEventListener('mediatools:playerready', wireResume);
+
             readDetails();
             document.addEventListener('mediatools:playerready', readDetails); // an AVI's playable copy took its place
         })();
