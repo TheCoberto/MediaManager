@@ -236,6 +236,21 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.MediaV
     CREATE INDEX IX_MediaViews_At ON dbo.MediaViews (At);
 GO
 
+-- Where you stopped in a long video / audio file (Models/PlaybackPositions.cs), so its page picks up there on any
+-- device. Kept with the file through Rename / Move, removed when it's deleted or watched to the end.
+IF OBJECT_ID('dbo.PlaybackPositions', 'U') IS NULL
+CREATE TABLE dbo.PlaybackPositions (
+    PositionId INT IDENTITY(1,1) PRIMARY KEY,
+    Folder     NVARCHAR(1000) NOT NULL,        -- relative to the media root ('' = root)
+    FileName   NVARCHAR(400)  NOT NULL,
+    Seconds    FLOAT          NOT NULL,
+    UpdatedAt  DATETIME2(0)   NOT NULL CONSTRAINT DF_PlaybackPositions_UpdatedAt DEFAULT SYSDATETIME()
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.PlaybackPositions') AND name = 'IX_PlaybackPositions_FileName')
+    CREATE INDEX IX_PlaybackPositions_FileName ON dbo.PlaybackPositions (FileName) INCLUDE (Folder);
+GO
+
 -- Who is logged in right now (Models/ActiveLogins.cs, the Activity page's "Logged in now" list). Times are UTC.
 -- RevokedAt = logged out from that list: the login's id is refused until it would have expired anyway.
 IF OBJECT_ID('dbo.ActiveLogins', 'U') IS NULL
