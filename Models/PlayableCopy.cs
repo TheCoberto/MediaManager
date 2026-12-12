@@ -96,6 +96,35 @@ namespace MediaManager.Models
                 TryDelete(PathFor(folder, fileName));
         }
 
+        /// <summary>
+        /// Deletes copies whose AVI is gone (its folder deleted, or the AVI deleted or moved outside the site), given
+        /// every AVI in the library as (folder, file name). Copies being made, and any touched in the last hour, stay.
+        /// Returns how many were deleted and the bytes freed.
+        /// </summary>
+        public static (int Count, long Bytes) CleanUp(IEnumerable<(string Folder, string Name)> videos)
+        {
+            var keep = new HashSet<string>(videos.Where(v => IsNeeded(v.Name)).Select(v => PathFor(v.Folder, v.Name)), StringComparer.OrdinalIgnoreCase);
+            string dir = Path.Combine(MediaPaths.Root, FolderName);
+            int count = 0;
+            long bytes = 0;
+            if (!Directory.Exists(dir))
+                return (0, 0);
+
+            foreach (var copy in new DirectoryInfo(dir).EnumerateFiles("*.mp4", SearchOption.AllDirectories))
+            {
+                if (keep.Contains(copy.FullName) || Jobs.ContainsKey(copy.FullName) || DateTime.UtcNow - copy.LastWriteTimeUtc < TimeSpan.FromHours(1))
+                    continue;
+                long size = copy.Length;
+                TryDelete(copy.FullName);
+                if (!File.Exists(copy.FullName))
+                {
+                    count++;
+                    bytes += size;
+                }
+            }
+            return (count, bytes);
+        }
+
         private static async Task RunAsync(string sourcePath, string copy, FileInfo source, Job job, CancellationToken ct)
         {
             string error;

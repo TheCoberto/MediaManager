@@ -108,6 +108,31 @@ namespace MediaManager.Controllers
             return View(model);
         }
 
+        /// <summary>
+        /// Deletes playable copies of AVIs that are gone (Models/PlayableCopy.cs CleanUp). Reads the library fresh
+        /// first, and does nothing if any folder couldn't be read, so a copy is never dropped for an AVI that's still there.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult CleanPlayable()
+        {
+            var snap = LibraryIndex.Get(refresh: true);
+            if (snap.UnreadableFolders > 0)
+            {
+                TempData["StorageMessage"] = "Nothing was deleted: " + snap.UnreadableFolders + " folder(s) couldn't be read, so it isn't clear which AVIs are still there.";
+                return RedirectToAction("Index");
+            }
+
+            var (count, bytes) = PlayableCopy.CleanUp(snap.Files.Select(f => (f.Folder, f.Name)));
+            LibraryIndex.Forget();
+            if (count > 0)
+                ActivityLog.Write(ActivityLog.Delete, "Cleaned up " + count + " playable cop" + (count == 1 ? "y" : "ies") + " of AVIs that are gone (" + ActivityLog.FormatBytes(bytes) + ").");
+            TempData["StorageMessage"] = count == 0
+                ? "No old playable copies to clean up."
+                : "Deleted " + count + " old playable cop" + (count == 1 ? "y" : "ies") + ", freeing " + ActivityLog.FormatBytes(bytes) + ".";
+            return RedirectToAction("Index");
+        }
+
         /// <summary>The first folder below <paramref name="folder"/> on the way to <paramref name="fileFolder"/>; null if it's the folder itself.</summary>
         private static string ChildOf(string folder, string fileFolder)
         {
