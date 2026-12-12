@@ -133,6 +133,7 @@
     <Compile Include="Controllers\EmptyFoldersController.cs" />
     <Compile Include="Controllers\FavoritesController.cs" />
     <Compile Include="Controllers\RecentController.cs" />
+    <Compile Include="Controllers\SearchController.cs" />
     <Compile Include="Controllers\RecycleBinController.cs" />
     <Compile Include="Controllers\DownloadersController.cs" />
     <Compile Include="Filters\AuthFilter.cs" />
@@ -255,6 +256,7 @@
     <Content Include="Views\Storage\Index.cshtml" />
     <Content Include="Views\Recent\Index.cshtml" />
     <Content Include="Views\Recent\MostViewed.cshtml" />
+    <Content Include="Views\Search\Index.cshtml" />
     <Content Include="Views\Shared\_MediaTools.cshtml" />
     <Content Include="Views\Favorites\Index.cshtml" />
     <Content Include="Views\RecycleBin\Index.cshtml" />
