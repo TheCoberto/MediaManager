@@ -139,6 +139,16 @@ else
         remade when needed. Looking for space to free? Try @Html.ActionLink("Duplicates", "Index", "Duplicates") and
         @Html.ActionLink("Empty Folders", "Index", "EmptyFolders").
     </p>
+    <form method="post" action="@Url.Action("CleanPlayable")" style="margin-top:8px;"
+          onsubmit="return confirm('Delete the playable copies of AVI videos that are no longer in the library?\n\nCopies of AVIs that are still there are kept.');">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="btn btn-default btn-sm">Clean up old AVI copies</button>
+        <span class="st-note">Deletes copies whose AVI was deleted or moved outside the site.</span>
+    </form>
+}
+@if (TempData["StorageMessage"] is string storageMessage)
+{
+    <div class="alert alert-info" style="margin-top:12px;">@storageMessage</div>
 }
 
 <p class="st-note" style="margin-top:24px;">
