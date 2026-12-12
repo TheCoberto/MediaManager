@@ -97,6 +97,13 @@
                     <li>@Html.ActionLink("Activity", "Index", "Activity")</li>
                 </ul>
                 }
+                @if (!isGuest && Session["Auth"] != null)
+                {
+                    @* Search every folder by name (Controllers/SearchController.cs) *@
+                    <form class="navbar-form navbar-right" method="get" action="@Url.Action("Index", "Search")" role="search">
+                        <input type="search" name="q" class="form-control input-sm" placeholder="Search library" aria-label="Search library" style="width:150px;" />
+                    </form>
+                }
                 <ul class="nav navbar-nav navbar-right">
                     <li><a id="themeToggle" role="button" title="Switch between dark and light mode"></a></li>
                     @if (Session["Auth"] != null)
