@@ -633,8 +633,8 @@ namespace MediaManager.Controllers
         }
 
         /// <summary>
-        /// Copies a file into a folder, which may be its own (the copy then gets a free name). Favorites, flags and
-        /// tags stay with the original. Never overwrites: a name clash works like MoveMedia's (conflict / keepBoth).
+        /// Copies a file into a folder, which may be its own (the copy then gets a free name). The copy gets the
+        /// original's tags too; favorites and flags stay with the original only. Never overwrites: a name clash works like MoveMedia's (conflict / keepBoth).
         /// </summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -672,6 +672,7 @@ namespace MediaManager.Controllers
                 return Json(new { success = false, message = "Couldn't copy the file: " + ex.Message });
             }
 
+            Tags.Copy(folder, file, newFolder, newName);
             InvalidateFolderCache(newFolder);
             ActivityLog.Write(ActivityLog.Copy, "Copied from " + (MediaPaths.NormalizeFolder(folder) is string from && from.Length > 0 ? from : "(top folder)")
                 + "/" + file + ".", newFolder, newName);

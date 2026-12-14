@@ -172,6 +172,18 @@ namespace MediaManager.Models
                     new { Folder = Norm(folder), FileName = fileName, NewFolder = Norm(newFolder), NewName = newName });
         }
 
+        /// <summary>Puts a file's tags on its copy too (Copy keeps them on both).</summary>
+        public static void Copy(string folder, string fileName, string newFolder, string newName)
+        {
+            using (var db = Db())
+                db.Execute(@"
+                    INSERT INTO MediaTags (TagId, Folder, FileName)
+                    SELECT m.TagId, @NewFolder, @NewName FROM MediaTags m
+                    WHERE m.Folder = @Folder AND m.FileName = @FileName
+                      AND NOT EXISTS (SELECT 1 FROM MediaTags x WHERE x.TagId = m.TagId AND x.Folder = @NewFolder AND x.FileName = @NewName)",
+                    new { Folder = Norm(folder), FileName = fileName, NewFolder = Norm(newFolder), NewName = newName });
+        }
+
         public static void Forget(string folder, string fileName)
         {
             using (var db = Db())
