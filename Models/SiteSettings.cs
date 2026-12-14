@@ -22,7 +22,20 @@ namespace MediaManager.Models
         public static string GuestPasswordHash => Get("GuestPasswordHash", null);
 
         /// <summary>Folder (relative to the media root) where Images uploads are saved, e.g. "Guest Uploads".</summary>
-        public static string ImageUploadFolder => Get("ImageUploadFolder", "Guest Uploads");
+        /// <summary>
+        /// Guests may open every file below this folder (Filters/MediaAuthModule.cs), so a value that means the top
+        /// of the library ("/", "\", ".") falls back to the default instead of opening everything to guests.
+        /// </summary>
+        public static string ImageUploadFolder
+        {
+            get
+            {
+                string folder = MediaPaths.NormalizeFolder(Get("ImageUploadFolder", DefaultImageUploadFolder));
+                return folder.Length == 0 || folder == "." ? DefaultImageUploadFolder : folder;
+            }
+        }
+
+        private const string DefaultImageUploadFolder = "Guest Uploads";
 
         /// <summary>Browser URL of an uploaded image.</summary>
         public static string ImageUrl(string fileName) => MediaPaths.UrlFor(ImageUploadFolder + "/" + fileName);

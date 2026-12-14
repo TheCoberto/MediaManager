@@ -92,8 +92,9 @@ namespace MediaManager.Filters
                 return false;
 
             string guestFolder = MediaPaths.NormalizeFolder(SiteSettings.ImageUploadFolder);
-            string guestRoot = guestFolder.Length == 0 ? MediaPaths.VirtualRoot : MediaPaths.VirtualRoot + "/" + guestFolder;
-            if (path.StartsWith(guestRoot + "/", StringComparison.OrdinalIgnoreCase))
+            // No guest folder would mean the whole library: never treat it that way
+            if (guestFolder.Length > 0
+                && path.StartsWith(MediaPaths.VirtualRoot + "/" + guestFolder + "/", StringComparison.OrdinalIgnoreCase))
                 return true;
 
             // A file in a folder the owner shared with guests, or below one: "~/media/a/b/file.jpg" -> folder "a/b"
