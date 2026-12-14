@@ -22,6 +22,9 @@ namespace MediaManager
             // X-Frame-Options comes from Web.config for every answer; without this, pages with a form token
             // (Html.AntiForgeryToken) would send it a second time ("SAMEORIGIN,SAMEORIGIN").
             System.Web.Helpers.AntiForgeryConfig.SuppressXFrameOptionsHeader = true;
+
+            // Walk the library now and every few minutes, so Recently Added / Search / Storage / Folders open quickly
+            Models.LibraryIndex.StartWarming();
         }
 
         protected void Application_BeginRequest()

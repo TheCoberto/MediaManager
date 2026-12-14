@@ -46,22 +46,68 @@ namespace MediaManager.Models
         private static Snapshot current;
         private static readonly object BuildLock = new object();
 
-        /// <summary>The index, built now if it's missing, old or <paramref name="refresh"/> is asked for.</summary>
+        /// <summary>
+        /// The index. Built now (the caller waits) only if there's none yet or <paramref name="refresh"/> is asked
+        /// for; if it's just old, the old one is returned straight away and a fresh one is built in the background,
+        /// so a page opened after a quiet spell doesn't wait for a walk of the whole drive.
+        /// </summary>
         public static Snapshot Get(bool refresh = false)
         {
             var snap = Volatile.Read(ref current);
-            if (!refresh && snap != null && DateTime.Now - snap.BuiltAt < KeepFor)
+            if (!refresh && snap != null)
+            {
+                if (DateTime.Now - snap.BuiltAt >= KeepFor)
+                    RefreshInBackground();
                 return snap;
+            }
 
             lock (BuildLock)
             {
                 snap = Volatile.Read(ref current);
-                if (!refresh && snap != null && DateTime.Now - snap.BuiltAt < KeepFor)
+                if (!refresh && snap != null)
                     return snap; // built by another request while this one waited
                 snap = Build(MediaPaths.Root, MediaPaths.ToRelative);
                 Volatile.Write(ref current, snap);
                 return snap;
             }
+        }
+
+        private static int refreshing; // 1 while a background build runs
+
+        /// <summary>Rebuild the index on a worker thread (one at a time); requests keep the old one meanwhile.</summary>
+        public static void RefreshInBackground()
+        {
+            if (Interlocked.CompareExchange(ref refreshing, 1, 0) != 0)
+                return;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    var snap = Build(MediaPaths.Root, MediaPaths.ToRelative);
+                    lock (BuildLock)
+                        Volatile.Write(ref current, snap);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Library index refresh failed: " + ex.Message);
+                }
+                finally
+                {
+                    Volatile.Write(ref refreshing, 0);
+                }
+            });
+        }
+
+        private static Timer warmer;
+
+        /// <summary>
+        /// Build the index when the site starts and every few minutes after, so it's ready before anyone asks and the
+        /// drive's folder listings stay in Windows' cache (which keeps the Folders page quick too).
+        /// </summary>
+        public static void StartWarming()
+        {
+            if (warmer == null)
+                warmer = new Timer(_ => RefreshInBackground(), null, TimeSpan.Zero, KeepFor);
         }
 
         /// <summary>Drop the index (after big changes through the site, so the pages don't show the old picture).</summary>
