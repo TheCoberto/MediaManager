@@ -372,3 +372,6 @@ Site.config
 # Local publish / Azure deployment settings
 *.pubxml.retired
 Properties/ServiceDependencies/
+
+# Local notes about this PC's security setup; not for the public repo
+docs/security-plan.md
