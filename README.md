@@ -42,6 +42,8 @@ set of features (for example a family media site and a separate private one).
   (like `IMG_0001.jpg`) are flagged separately. Flags follow a file when it's renamed or moved, and are
   cleared when it's deleted.
 - **Recycle Bin**: deleted files go to `<media folder>\.recycle` and can be restored or deleted for good.
+- **Storage** (under *Tidy up*): what takes the space, folder by folder and by kind, with the biggest folders and the
+  biggest files in the whole library. View a file, open its folder or delete it from the list.
 - **Bulk download**: a whole folder, the selected files, or all favorites as one ZIP.
 - **Guest login** (optional): a second password that can see and upload images in one folder, and browse folders you share with guests.
 - **Downloaders** (optional, off by default): save audio or video from a link using yt-dlp. Turn on with

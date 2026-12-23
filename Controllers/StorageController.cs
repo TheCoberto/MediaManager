@@ -12,7 +12,13 @@ namespace MediaManager.Controllers
     [AuthFilter]
     public class StorageController : Controller
     {
-        private const int BiggestFiles = 20;
+        /// <summary>How many of the biggest files the page can list (the first is the default).</summary>
+        public static readonly int[] ShowChoices = { 20, 100, 300 };
+
+        private const int BiggestFolders = 20;
+
+        /// <summary>Kind filter value for files that aren't a MediaKind (Entry.Kind null).</summary>
+        private const string OtherKind = "other";
 
         public class FolderRow
         {
@@ -24,6 +30,7 @@ namespace MediaManager.Controllers
 
         public class KindRow
         {
+            public string Kind;      // the "biggest files" filter value; null for the site's own folders
             public string Label;
             public long Bytes;
             public int Files;
@@ -36,7 +43,11 @@ namespace MediaManager.Controllers
             public int Files;
             public List<FolderRow> Folders;
             public List<KindRow> Kinds;
+            public List<FolderRow> BiggestFolders; // at any depth, each by the files directly in it
             public List<LibraryIndex.Entry> Biggest;
+            public int BiggestOf;     // how many files the list was picked from
+            public string Kind;       // the list's kind filter, or null for every kind
+            public int Show;
             public List<KindRow> SiteFolders;   // top level only
             public long? DriveFree, DriveTotal; // top level only
             public string DriveName;
@@ -44,7 +55,9 @@ namespace MediaManager.Controllers
             public DateTime BuiltAt;
         }
 
-        public ActionResult Index(string folder = "", bool refresh = false)
+        /// <param name="kind">Only list the biggest files of this kind (a MediaKind, or "other"); empty for all.</param>
+        /// <param name="show">How many of the biggest files to list (one of ShowChoices).</param>
+        public ActionResult Index(string folder = "", bool refresh = false, string kind = null, int show = 0)
         {
             folder = MediaPaths.NormalizeFolder(folder);
             string path = MediaPaths.ResolveFolder(folder);
@@ -67,11 +80,25 @@ namespace MediaManager.Controllers
                 .OrderByDescending(r => r.Bytes)
                 .ToList();
 
+            // Folders anywhere below, by their own files only: counting subfolders too would just list every parent
+            var biggestFolders = files
+                .GroupBy(f => f.Folder, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new FolderRow { Name = g.Key, Folder = g.Key, Bytes = g.Sum(f => f.Size), Files = g.Count() })
+                .OrderByDescending(r => r.Bytes)
+                .Take(BiggestFolders)
+                .ToList();
+
             var kinds = files
-                .GroupBy(f => f.Kind ?? "other")
-                .Select(g => new KindRow { Label = KindLabel(g.Key), Bytes = g.Sum(f => f.Size), Files = g.Count() })
+                .GroupBy(f => f.Kind ?? OtherKind)
+                .Select(g => new KindRow { Kind = g.Key, Label = KindLabel(g.Key), Bytes = g.Sum(f => f.Size), Files = g.Count() })
                 .OrderByDescending(k => k.Bytes)
                 .ToList();
+
+            if (!kinds.Any(k => k.Kind == kind))
+                kind = null;
+            if (!ShowChoices.Contains(show))
+                show = ShowChoices[0];
+            var listed = kind == null ? files : files.Where(f => (f.Kind ?? OtherKind) == kind).ToList();
 
             var model = new Overview
             {
@@ -80,7 +107,11 @@ namespace MediaManager.Controllers
                 Files = files.Count,
                 Folders = folders,
                 Kinds = kinds,
-                Biggest = files.OrderByDescending(f => f.Size).Take(BiggestFiles).ToList(),
+                BiggestFolders = biggestFolders,
+                Biggest = listed.OrderByDescending(f => f.Size).Take(show).ToList(),
+                BiggestOf = listed.Count,
+                Kind = kind,
+                Show = show,
                 UnreadableFolders = snap.UnreadableFolders,
                 BuiltAt = snap.BuiltAt
             };

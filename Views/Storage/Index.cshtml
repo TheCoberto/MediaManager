@@ -6,12 +6,16 @@
     long biggestFolder = Model.Folders.Any() ? Math.Max(1, Model.Folders.Max(f => f.Bytes)) : 1;
     long biggestKind = Model.Kinds.Any() ? Math.Max(1, Model.Kinds.Max(k => k.Bytes)) : 1;
     Func<long, long, string> pct = (part, whole) => (whole <= 0 ? 0 : Math.Max(0.5, part * 100.0 / whole)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    // This page with another "biggest files" filter, back at that list
+    Func<string, int, string> filesLink = (kind, show) => Url.Action("Index", new { folder = Model.Folder, kind, show }) + "#files";
 
     // Breadcrumb: Library > a > a/b
     var parts = Model.Folder.Length == 0 ? new string[0] : Model.Folder.Split('/');
 }
 
 <h2>Storage</h2>
+
+@Html.Partial("_MediaTools")
 
 <style>
     .st-crumbs { margin: 6px 0 14px; word-break: break-all; }
@@ -28,6 +32,12 @@
     .st-bar > div { height: 10px; border-radius: 5px; background: #2a7ae2; }
     .st-bar.kind > div { background: #6c9a3f; }
     .st-note { font-size: 13px; opacity: .75; }
+    .st-filters { margin: 8px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+    .st-filters a { padding: 4px 12px; border: 1px solid rgba(127,127,127,.5); border-radius: 14px; text-decoration: none; }
+    .st-filters a.active { background: #2a7ae2; border-color: #2a7ae2; color: #fff; }
+    .st-table .st-thumb { width: 96px; text-align: center; font-size: 28px; }
+    .st-thumb img { max-width: 80px; max-height: 60px; }
+    .st-actions { margin-top: 4px; }
     h3 { margin-top: 26px; }
 </style>
 
@@ -56,6 +66,8 @@
         </div>
     }
 </div>
+
+<p>Jump to: <a href="#folders">Biggest folders</a> &middot; <a href="#files">Biggest files</a></p>
 
 <h3>Folders</h3>
 @if (!Model.Folders.Any())
@@ -99,11 +111,67 @@ else
     }
 </table>
 
-<h3>Biggest files</h3>
+<h3 id="folders">Biggest folders</h3>
+<p class="st-note">Folders at any level@(Model.Folder.Length == 0 ? "" : " in here"), by the files directly in them (not their subfolders).</p>
 <table class="st-table">
-    @foreach (var f in Model.Biggest)
+    @foreach (var f in Model.BiggestFolders)
     {
         <tr>
+            <td class="st-name">
+                @if (f.Folder.Length == 0)
+                {
+                    <i>(top folder)</i>
+                }
+                else
+                {
+                    <a href="@Url.GalleryLink(f.Folder)" title="Open in Gallery">@f.Name</a>
+                }
+            </td>
+            <td class="st-num">@size(f.Bytes)</td>
+            <td class="st-num st-note">@f.Files.ToString("N0") file@(f.Files == 1 ? "" : "s")</td>
+        </tr>
+    }
+</table>
+
+<h3 id="files">Biggest files</h3>
+<div class="st-filters">
+    <a href="@filesLink(null, Model.Show)" class="@(Model.Kind == null ? "active" : "")">All</a>
+    @foreach (var k in Model.Kinds)
+    {
+        <a href="@filesLink(k.Kind, Model.Show)" class="@(Model.Kind == k.Kind ? "active" : "")">@k.Label</a>
+    }
+</div>
+<p class="st-note">
+    Showing @Model.Biggest.Count.ToString("N0") of @Model.BiggestOf.ToString("N0"). Show
+    @foreach (int n in MediaManager.Controllers.StorageController.ShowChoices)
+    {
+        if (n == Model.Show)
+        {
+            <b>@n</b>
+        }
+        else
+        {
+            <a href="@filesLink(Model.Kind, n)">@n</a>
+        }
+        @:&nbsp;
+    }
+    <br />Deleted files go to the @Html.ActionLink("Recycle Bin", "Index", "RecycleBin"), and only free their space once that's emptied.
+</p>
+<table class="st-table st-files">
+    @foreach (var f in Model.Biggest)
+    {
+        string thumb = f.Kind == MediaKind.Image || f.Kind == MediaKind.Video ? Thumbnails.UrlFor(Url, f.Folder, f.Name) : null;
+        <tr data-folder="@f.Folder" data-file="@f.Name">
+            <td class="st-thumb">
+                @if (thumb != null)
+                {
+                    <img src="@thumb" loading="lazy" alt="" />
+                }
+                else
+                {
+                    @(f.Kind == null ? "\U0001F4E6" : MediaKind.Icon(f.Name))
+                }
+            </td>
             <td class="st-name">
                 @if (f.Kind != null)
                 {
@@ -113,10 +181,21 @@ else
                 {
                     @f.Name
                 }
-                <br /><span class="st-note">@(f.Folder.Length == 0 ? "(top folder)" : f.Folder)</span>
+                <br /><span class="st-note">@(f.Folder.Length == 0 ? "(top folder)" : f.Folder) &middot; modified @f.Modified.ToString("yyyy-MM-dd")</span>
+                <div class="st-actions">
+                    @if (f.Kind != null)
+                    {
+                        <a class="btn btn-default btn-xs" href="@Url.ViewLink(f.Folder, f.Name)">View</a>
+                    }
+                    @* Files at the very top of the library have no Gallery, and DeleteMedia doesn't take them *@
+                    @if (f.Folder.Length > 0)
+                    {
+                        <a class="btn btn-default btn-xs" href="@Url.GalleryLink(f.Folder)">Open folder</a>
+                        <button type="button" class="btn btn-danger btn-xs stDeleteBtn">Delete</button>
+                    }
+                </div>
             </td>
             <td class="st-num">@size(f.Size)</td>
-            <td class="st-num st-note">modified @f.Modified.ToString("yyyy-MM-dd")</td>
         </tr>
     }
 </table>
@@ -153,9 +232,19 @@ else
 
 <p class="st-note" style="margin-top:24px;">
     Figures from @Model.BuiltAt.ToString("HH:mm") (kept for 10 minutes).
-    @Html.ActionLink("Refresh now", "Index", new { folder = Model.Folder, refresh = true })
+    @Html.ActionLink("Refresh now", "Index", new { folder = Model.Folder, kind = Model.Kind, show = Model.Show, refresh = true })
     @if (Model.UnreadableFolders > 0)
     {
         <span>&middot; @Model.UnreadableFolders folder@(Model.UnreadableFolders == 1 ? "" : "s") couldn't be read and aren't counted.</span>
     }
 </p>
+
+@section scripts {
+    <script src="@Url.Versioned("~/Scripts/media-common.js")"></script>
+    <script>
+        $(document).on('click', '.stDeleteBtn', function () {
+            const $row = $(this).closest('tr');
+            window.MediaTools.remove($row.attr('data-folder'), $row.attr('data-file')).then(() => $row.remove());
+        });
+    </script>
+}
