@@ -9,7 +9,7 @@ Both IIS sites run the same build of this repo. Each has its own folder publish 
 
 | Profile | Site folder | Check URL | Database |
 |---|---|---|---|
-| `MediaManager` | `C:\inetpub\MediaManager` | `http://localhost/` | `MediaManager` |
+| `MediaManager` | `C:\inetpub\MediaManager` | `http://media.local/` | `MediaManager` |
 | `SecretManager` | `C:\inetpub\SecretManager` | `http://secrets.local/` | `ContentManager` |
 
 `Site.config` and `ConnectionStrings.config` in each site folder are not part of the publish, so they are never overwritten.
