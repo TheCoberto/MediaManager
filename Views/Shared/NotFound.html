@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" class="theme-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found - {{SiteName}}</title>
+<script>
+    // Same remembered theme as _Layout.cshtml
+    try { if (localStorage.getItem('theme') === 'light') document.documentElement.className = 'theme-light'; } catch (e) { }
+</script>
+<style>
+    /* Filled in by Filters/NotFoundPageModule.cs. Self-contained, so it works even if other files are missing. */
+    :root { --room: #121212; --text: #e0e0e0; --dim: #a3a3a3; --title: #ffb3b3; --case: #2a2523; --edge: #453c38; --key: #ffb3b3; --key-text: #2b1212; }
+    .theme-light { --room: #fff; --text: #222; --dim: #5f5f5f; --title: #a33a3a; --case: #4a3d38; --edge: #6d5b54; --key: #a33a3a; --key-text: #fff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--room); color: var(--text);
+        font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; text-align: center; }
+    main { width: 100%; max-width: 520px; }
+    .tv { position: relative; margin-top: 64px; padding: 18px; border-radius: 26px; background: var(--case); border: 2px solid var(--edge); }
+    .tv::before, .tv::after { content: ""; position: absolute; bottom: 100%; left: 50%; width: 4px; height: 66px; border-radius: 4px; background: var(--edge); transform-origin: bottom; }
+    .tv::before { transform: rotate(-38deg); }
+    .tv::after { transform: rotate(32deg); }
+    .screen { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 22px / 28px; background: #111; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+    .bars { position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
+    .bars.on { opacity: 1; }
+    .lines { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 2px, transparent 2px 4px), radial-gradient(ellipse, transparent 55%, rgba(0,0,0,.6)); }
+    .code { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #fff; font: 900 clamp(84px, 27vw, 150px)/1 Impact, "Arial Black", sans-serif;
+        letter-spacing: .04em; text-shadow: -5px 0 #ff2d55, 5px 0 #18d6ff, 0 0 26px #000; animation: jitter 3.2s steps(1) infinite; }
+    .channel { position: absolute; top: 16px; right: 22px; color: #6dff8b; font: 700 20px/1 Consolas, monospace; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+    @keyframes jitter {
+        0%, 100% { transform: none; }
+        62% { transform: translateX(-7px) skewX(-9deg); }
+        65% { transform: translateX(9px) skewX(6deg); }
+        68% { transform: none; }
+        88% { transform: translateY(-5px); }
+        90% { transform: none; }
+    }
+    h1 { margin: 28px 0 6px; font-size: 28px; line-height: 1.2; color: var(--title); }
+    p { margin: 0 0 22px; color: var(--dim); overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .actions > * { padding: 10px 18px; border: 1px solid var(--edge); border-radius: 6px; background: none; color: var(--text); font: inherit; text-decoration: none; cursor: pointer; }
+    .actions > .main { background: var(--key); border-color: var(--key); color: var(--key-text); font-weight: 700; }
+    .actions > *:hover { filter: brightness(1.15); text-decoration: underline; }
+    :focus-visible { outline: 3px solid #4c9dff; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .code { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+    <div class="tv" aria-hidden="true">
+        <div class="screen">
+            <canvas id="snow" width="160" height="120"></canvas>
+            <div class="bars" id="bars"></div>
+            <div class="code">404</div>
+            <div class="lines"></div>
+            <div class="channel" id="channel">CH 404</div>
+        </div>
+    </div>
+    <h1>Nothing on this channel</h1>
+    <p>This page or file doesn't exist. It may have been moved, renamed or deleted.</p>
+    <div class="actions">
+        <a class="main" href="{{Home}}">Back to {{SiteName}}</a>
+        <button type="button" id="flip">Change channel</button>
+    </div>
+</main>
+<script>
+    (function () {
+        var canvas = document.getElementById('snow'), ctx = canvas.getContext('2d');
+        var image = ctx.createImageData(canvas.width, canvas.height);
+        var pixels = new Uint32Array(image.data.buffer);
+        var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var last = 0;
+
+        function snow() {
+            for (var i = 0; i < pixels.length; i++) {
+                var v = Math.random() * 170 | 0;
+                pixels[i] = 0xff000000 | v << 16 | v << 8 | v;
+            }
+            ctx.putImageData(image, 0, 0);
+        }
+        function loop(now) {
+            if (now - last > 60) { last = now; snow(); }
+            requestAnimationFrame(loop);
+        }
+        snow();
+        if (!still) requestAnimationFrame(loop);
+
+        // Every other channel is a test card. None of them has anything on.
+        var bars = document.getElementById('bars'), channel = document.getElementById('channel'), number = 404;
+        document.getElementById('flip').addEventListener('click', function () {
+            number++;
+            bars.classList.toggle('on');
+            channel.textContent = 'CH ' + number;
+            snow();
+        });
+    })();
+</script>
+</body>
+</html>
